@@ -8,7 +8,7 @@ import { type Executor, inTransaction } from "../repositories/db";
 import * as ordersRepo from "../repositories/orders";
 import * as records from "../repositories/records";
 import * as returnsRepo from "../repositories/returns";
-import { ChangeStatusSchema, CreateReturnSchema, IdSchema, InspectionSchema, NoteSchema, PageSchema, parseInput, SearchSchema } from "../schemas";
+import { ChangeStatusSchema, CreateReturnSchema, IdSchema, InspectionSchema, NoteSchema, PageSchema, parseInput, SearchSchema, ShipmentSchema } from "../schemas";
 import { requireOrderOwner, requireRole, requireViewer } from "./access";
 import { getWindowDays } from "./settings";
 
@@ -162,6 +162,9 @@ export async function changeStatus(viewer: Viewer | null, rawId: unknown, raw: u
   const { to, reason, seen } = parseInput(ChangeStatusSchema, raw);
 
   await inTransaction(async (tx) => {
+    // Undoing an approval makes the request wait again, so the order is locked first, as when creating one.
+    const orderId = to === "Requested" ? (await returnsRepo.findById(id, tx))?.request.orderId : undefined;
+    if (orderId !== undefined) await ordersRepo.lockById(orderId, tx);
     const request = await returnsRepo.lockById(id, tx);
     if (!request) throw new AppError(404, "That return request does not exist.");
     // Nobody may decide on an old page: the customer or a colleague may have changed it since.
@@ -171,6 +174,17 @@ export async function changeStatus(viewer: Viewer | null, rawId: unknown, raw: u
     const check = checkTransition(request.status, to, user.role, request.isSpecialCase);
     if (!check.ok) throw new AppError(check.status, check.message);
     if (to === "Inspected") throw new AppError(400, "Save an inspection result for each item instead.");
+    if (to === "Requested") {
+      // a special review also gives the order a permission, which this button does not take back
+      if (request.isSpecialCase) throw new AppError(409, "A special review decision cannot be undone.");
+      const waiting = await returnsRepo.findWaiting(request.orderId, tx);
+      if (waiting) throw new AppError(409, `Decide return ${waiting.id} of this order first.`);
+      if (!reason) {
+        const message = "Write why the approval was a mistake.";
+        throw new AppError(400, message, { reason: [message] });
+      }
+      await records.addNote({ returnId: id, authorId: user.id, text: `Approval undone: ${reason}` }, tx);
+    }
 
     // Special cases: every decision and every escalation needs a written reason (FR-17, FR-18).
     const decision = to === "Approved" ? "approved" : to === "Rejected" ? "rejected" : to === "Escalated" ? "escalated" : null;
@@ -212,6 +226,22 @@ export async function inspect(viewer: Viewer | null, rawId: unknown, raw: unknow
   });
 }
 
+/** The customer says the parcel is on its way. The status changes when the warehouse receives it. */
+export async function sendBack(viewer: Viewer | null, rawId: unknown, raw: unknown) {
+  requireViewer(viewer);
+  const id = parseReturnId(rawId);
+  const found = await returnsRepo.findById(id);
+  if (!found) throw new AppError(404, "That return request does not exist.");
+  requireOrderOwner(viewer, { id: found.request.orderId, customerId: found.customerId });
+  const shipment = parseInput(ShipmentSchema, raw);
+
+  await inTransaction(async (tx) => {
+    const request = await returnsRepo.lockById(id, tx);
+    if (request?.status !== "Approved") throw new AppError(409, "Items can be sent only while the return is Approved.");
+    await returnsRepo.setShipment(id, shipment, tx);
+  });
+}
+
 export async function addNote(viewer: Viewer | null, rawId: unknown, raw: unknown) {
   const user = requireRole(viewer, "support");
   const id = parseReturnId(rawId);
@@ -247,6 +277,10 @@ export async function getCustomerView(viewer: Viewer | null, rawId: unknown) {
     reasonLabel: REASON_LABELS[request.reasonCategory],
     isSpecialCase: request.isSpecialCase,
     createdAt: request.createdAt,
+    customerName: found.customerName,
+    shipment: request.shippedAt
+      ? { carrier: request.carrier ?? "", trackingNumber: request.trackingNumber ?? "", at: request.shippedAt }
+      : null,
     lines: lines.map((l) => ({ id: l.id, product: l.product, quantity: l.quantity })),
     // status changes only: an edit is not a new step (staff still see it in their history)
     history: history.filter((h) => h.from !== h.to).map((h) => ({ id: h.id, status: h.to, at: h.changedAt })),

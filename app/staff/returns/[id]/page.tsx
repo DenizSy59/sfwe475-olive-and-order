@@ -23,7 +23,9 @@ export default async function StaffReturnPage({ params }: { params: Promise<{ id
   if (problem) return <Problem problem={problem} />;
 
   const role = viewer?.kind === "user" ? viewer.user.role : "customer";
-  const next = nextStatuses(view.status, role, view.isSpecialCase).filter((status) => status !== "Inspected");
+  const next = nextStatuses(view.status, role, view.isSpecialCase)
+    .filter((status) => status !== "Inspected")
+    .filter((status) => status !== "Requested" || !view.isSpecialCase);
   // Shown from "Approved" on, so the server's refusal of an early inspection can be seen.
   const canInspect = role === "warehouse" && (view.status === "Approved" || view.status === "Received");
 
@@ -58,6 +60,12 @@ export default async function StaffReturnPage({ params }: { params: Promise<{ id
               <p>
                 Reason: {view.reasonLabel}. {view.reason}
               </p>
+              {view.shippedAt && (
+                <p>
+                  Sent back with {view.carrier?.toLowerCase()} on {formatDateTime(view.shippedAt)}. Tracking:{" "}
+                  <strong>{view.trackingNumber}</strong>
+                </p>
+              )}
             </div>
           </Panel>
 
@@ -65,7 +73,7 @@ export default async function StaffReturnPage({ params }: { params: Promise<{ id
             <div className="box-body">
               {next.length === 0 && !canInspect && <p>Nothing for your role to do at this status.</p>}
               {/* kept mounted so the success message stays after the buttons change */}
-              <StatusForm id={view.id} seen={view.history.length} next={next} needsReason={view.isSpecialCase && (role === "support" || role === "admin")} />
+              <StatusForm id={view.id} seen={view.history.length} next={next} needsReason={next.includes("Requested") || (view.isSpecialCase && (role === "support" || role === "admin"))} />
               {canInspect && <InspectionForm id={view.id} lines={view.lines} />}
             </div>
           </Panel>

@@ -1,7 +1,7 @@
 // Zod checks for everything that comes from outside (forms, URLs, API bodies).
 import { z } from "zod";
 import { AppError } from "./errors";
-import { INSPECTIONS, OUTCOMES, REASON_CATEGORIES, STATUSES } from "./domain/types";
+import { CARRIERS, INSPECTIONS, OUTCOMES, REASON_CATEGORIES, STATUSES } from "./domain/types";
 
 // PostgreSQL cannot store a zero byte, and half of a surrogate pair is not valid UTF-8.
 const storable = (value: string) => !value.includes("\u0000") && !/\p{Cs}/u.test(value);
@@ -51,6 +51,14 @@ export const ChangeStatusSchema = z.object({
   reason: z.string().trim().max(1000).refine(storable, UNSTORABLE).optional(),
   // how many history steps the staff member's page showed
   seen: z.coerce.number().int().min(0).optional(),
+});
+
+export const ShipmentSchema = z.object({
+  carrier: z.enum(CARRIERS, { error: "Choose how you sent it." }),
+  trackingNumber: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9 -]{5,40}$/, "Use 5 to 40 letters, numbers, spaces or dashes."),
 });
 
 export const InspectionSchema = z.object({

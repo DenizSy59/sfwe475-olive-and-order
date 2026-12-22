@@ -6,6 +6,7 @@ import { getCustomerView } from "@/lib/services/returns";
 import { Page, Panel, Problem, StatusBadge } from "../../_components/ui";
 import { formatDateTime } from "../../_lib/format";
 import { load } from "../../_lib/load";
+import ShipForm from "./ShipForm";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const id = IdSchema.safeParse((await params).id);
@@ -57,6 +58,33 @@ export default async function ReturnStatusPage({
         <p className={`alert ${view.decision.decision === "approved" ? "alert-success notice" : "alert-warning warning"}`}>
           Special review {view.decision.decision} on {formatDateTime(view.decision.at)}: {view.decision.reason}
         </p>
+      )}
+
+      {view.status === "Approved" && (
+        <Panel title={view.shipment ? "Your parcel is on its way" : "Send it back"} colour="box-success">
+          <div className="box-body">
+            {view.shipment ? (
+              <p>
+                Sent with {view.shipment.carrier.toLowerCase()} on {formatDateTime(view.shipment.at)}. Tracking number:{" "}
+                <strong>{view.shipment.trackingNumber}</strong>
+              </p>
+            ) : (
+              <ol>
+                <li>Pack the items listed below. You do not need to enter them again.</li>
+                <li>Write this on the parcel:</li>
+                <li>Send the parcel, then enter its tracking number here.</li>
+              </ol>
+            )}
+            <div className="well">
+              <strong>RMA-{view.id}</strong>
+              <br />
+              From: {view.customerName}, order {view.orderId}
+              <br />
+              To: Olive &amp; Order, returns warehouse
+            </div>
+            <ShipForm id={view.id} carrier={view.shipment?.carrier ?? ""} trackingNumber={view.shipment?.trackingNumber ?? ""} />
+          </div>
+        </Panel>
       )}
 
       <Panel title="Items">

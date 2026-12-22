@@ -7,6 +7,7 @@ import { emptyState } from "../../../_lib/form-state";
 import { addNote, changeStatus, saveInspection } from "./actions";
 
 const BUTTON_LABELS: Partial<Record<ReturnStatus, string>> = {
+  Requested: "Undo approval",
   Approved: "Approve",
   Rejected: "Reject",
   Escalated: "Escalate to administrator",
@@ -30,7 +31,7 @@ export function StatusForm({ id, seen, next, needsReason }: { id: number; seen: 
       )}
       <div className="btn-toolbar">
         {next.map((to) => (
-          <button key={to} type="submit" name="to" value={to} disabled={pending} className={`btn ${to === "Rejected" ? "btn-danger" : "btn-success"}`}>
+          <button key={to} type="submit" name="to" value={to} disabled={pending} className={`btn ${to === "Rejected" ? "btn-danger" : to === "Requested" ? "btn-warning" : "btn-success"}`}>
             {BUTTON_LABELS[to] ?? to}
           </button>
         ))}

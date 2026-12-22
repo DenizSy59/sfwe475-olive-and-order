@@ -42,6 +42,12 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                   <tr key={r.id}>
                     <td>
                       <Link href={`/returns/${r.id}`}>Return {r.id}</Link>
+                      {r.status === "Approved" && (
+                        <>
+                          {" · "}
+                          <Link href={`/returns/${r.id}`}>Send it back</Link>
+                        </>
+                      )}
                     </td>
                     <td className="text-right">
                       <StatusBadge status={r.status} />
@@ -62,7 +68,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               {order.waiting.status === "Requested" && <Link href={`/returns/${order.waiting.id}/edit`}>Edit return {order.waiting.id}</Link>}
             </p>
           ) : anythingLeft ? (
-            <ReturnForm orderId={order.id} lines={order.lines} canReturn={order.canReturn} />
+            // folded once there is a return, so it does not look like a request to type it all again
+            <details key={order.returns.length} open={order.returns.length === 0}>
+              <summary className={order.returns.length === 0 ? "sr-only" : "btn btn-default"}>Return other items</summary>
+              <ReturnForm orderId={order.id} lines={order.lines} canReturn={order.canReturn} />
+            </details>
           ) : (
             <p>Every item of this order is already in a return request.</p>
           )}

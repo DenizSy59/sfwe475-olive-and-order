@@ -115,6 +115,7 @@ test("4 an order outside the window is refused and shows the order date", async 
   await fillReturn(page, "Wool scarf", "1");
   await page.getByRole("button", { name: "Try to start a return" }).click();
   await expect(page.locator(".error-box")).toContainText("The return window is 30 days.");
+  await expect(page.getByLabel("Reason", { exact: true })).toHaveValue("damaged"); // docs/bugs.md: it used to empty
 });
 
 test("11a the customer asks for a special review and support escalates it", async ({ browser }) => {
@@ -150,6 +151,19 @@ test("5 and 8 staff approve one, reject another, and add a note", async ({ brows
   await open(support, `/staff/returns/${second}`);
   await support.getByRole("button", { name: "Reject" }).click();
   await expect(support.getByText("Status is now Rejected.")).toBeVisible();
+});
+
+test("the customer sends the approved items back", async ({ browser }) => {
+  const customer = await logIn(browser, "ayse@example.com");
+  await open(customer, `/returns/${first}`);
+  await customer.getByLabel("Sent with").selectOption("Cargo company");
+  await customer.getByLabel("Tracking number").fill("TR-12345");
+  await customer.getByRole("button", { name: "I have sent it" }).click();
+  await expect(customer.getByText("Your parcel is on its way")).toBeVisible();
+
+  const warehouse = await logIn(browser, "warehouse@example.com");
+  await open(warehouse, `/staff/returns/${first}`);
+  await expect(warehouse.getByText("TR-12345")).toBeVisible();
 });
 
 test("6-7 inspection is refused before Received, then saved", async ({ browser }) => {
