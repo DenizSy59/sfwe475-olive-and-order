@@ -1,115 +1,122 @@
 import "server-only";
-import { and, asc, count, desc, eq, gte, lt } from "drizzle-orm";
+import type { ReturnRequest } from "@prisma/client";
 import { getDb } from "../db/client";
-import { orderLines, orders, returnLines, returnRequests, specialDecisions, users } from "../db/schema";
-import type { Inspection, ReturnStatus } from "../domain/types";
+import type { Inspection, Outcome, ReasonCategory, ReturnStatus } from "../domain/types";
 import type { Executor } from "./db";
 
-export async function create(
-  request: typeof returnRequests.$inferInsert,
-  lines: { orderLineId: number; quantity: number }[],
-  tx: Executor,
-) {
-  const [row] = await tx.insert(returnRequests).values(request).returning();
-  if (!row) throw new Error("Insert returned no row");
-  await tx.insert(returnLines).values(lines.map((l) => ({ ...l, returnId: row.id, orderId: row.orderId })));
-  return row;
+// The database only allows these values (CHECK constraints), so the text columns can be narrowed.
+const toRequest = (row: ReturnRequest) => ({
+  ...row,
+  status: row.status as ReturnStatus,
+  outcome: row.outcome as Outcome,
+  reasonCategory: row.reasonCategory as ReasonCategory,
+});
+
+type NewRequest = {
+  orderId: number;
+  reason: string;
+  reasonCategory: ReasonCategory;
+  outcome: Outcome;
+  isSpecialCase: boolean;
+  customerExplanation: string | null | undefined;
+};
+
+export async function create(request: NewRequest, lines: { orderLineId: number; quantity: number }[], tx: Executor) {
+  const row = await tx.returnRequest.create({ data: request });
+  await tx.returnLine.createMany({ data: lines.map((l) => ({ ...l, returnId: row.id, orderId: row.orderId })) });
+  return toRequest(row);
 }
 
 export async function findById(id: number, db: Executor = getDb()) {
-  const [row] = await db
-    .select({
-      request: returnRequests,
-      customerId: orders.customerId,
-      orderDate: orders.orderDate,
-      customerName: users.name,
-    })
-    .from(returnRequests)
-    .innerJoin(orders, eq(orders.id, returnRequests.orderId))
-    .innerJoin(users, eq(users.id, orders.customerId))
-    .where(eq(returnRequests.id, id));
-  return row;
+  const row = await db.returnRequest.findUnique({
+    where: { id },
+    include: { order: { include: { customer: { select: { name: true } } } } },
+  });
+  if (!row) return undefined;
+  const { order, ...request } = row;
+  return {
+    request: toRequest(request),
+    customerId: order.customerId,
+    orderDate: order.orderDate.toISOString().slice(0, 10),
+    customerName: order.customer.name,
+  };
 }
 
 export async function lockById(id: number, tx: Executor) {
-  const [row] = await tx.select().from(returnRequests).where(eq(returnRequests.id, id)).for("update");
-  return row;
+  await tx.$queryRaw`SELECT id FROM return_requests WHERE id = ${id} FOR UPDATE`;
+  const row = await tx.returnRequest.findUnique({ where: { id } });
+  return row ? toRequest(row) : undefined;
 }
 
 export async function setStatus(id: number, status: ReturnStatus, tx: Executor) {
   // undefined leaves rejected_at as it was
   const rejectedAt = status === "Rejected" ? new Date() : undefined;
-  await tx.update(returnRequests).set({ status, rejectedAt }).where(eq(returnRequests.id, id));
+  await tx.returnRequest.update({ where: { id }, data: { status, rejectedAt } });
 }
 
 export async function lines(returnId: number, db: Executor = getDb()) {
-  return db
-    .select({
-      id: returnLines.id,
-      product: orderLines.product,
-      quantity: returnLines.quantity,
-      inspection: returnLines.inspection,
-    })
-    .from(returnLines)
-    .innerJoin(orderLines, eq(orderLines.id, returnLines.orderLineId))
-    .where(eq(returnLines.returnId, returnId))
-    .orderBy(asc(returnLines.id));
+  const rows = await db.returnLine.findMany({
+    where: { returnId },
+    include: { orderLine: { select: { product: true } } },
+    orderBy: { id: "asc" },
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    product: r.orderLine.product,
+    quantity: r.quantity,
+    inspection: r.inspection as Inspection | null,
+  }));
 }
 
 export async function setInspection(returnLineId: number, inspection: Inspection, tx: Executor) {
-  await tx.update(returnLines).set({ inspection }).where(eq(returnLines.id, returnLineId));
+  await tx.returnLine.update({ where: { id: returnLineId }, data: { inspection } });
 }
 
 export async function listForOrder(orderId: number) {
-  return getDb()
-    .select()
-    .from(returnRequests)
-    .where(eq(returnRequests.orderId, orderId))
-    .orderBy(desc(returnRequests.id));
+  const rows = await getDb().returnRequest.findMany({ where: { orderId }, orderBy: { id: "desc" } });
+  return rows.map(toRequest);
 }
 
 /** One page of the staff queue, newest first, plus the total for the pager. */
 export async function listQueue({ page, pageSize, status }: { page: number; pageSize: number; status?: ReturnStatus }) {
-  const filter = status ? eq(returnRequests.status, status) : undefined;
-  const [items, [total]] = await Promise.all([
-    getDb()
-      .select({
-        id: returnRequests.id,
-        orderId: returnRequests.orderId,
-        status: returnRequests.status,
-        isSpecialCase: returnRequests.isSpecialCase,
-        outcome: returnRequests.outcome,
-        createdAt: returnRequests.createdAt,
-        customerName: users.name,
-      })
-      .from(returnRequests)
-      .innerJoin(orders, eq(orders.id, returnRequests.orderId))
-      .innerJoin(users, eq(users.id, orders.customerId))
-      .where(filter)
-      .orderBy(desc(returnRequests.createdAt), desc(returnRequests.id))
-      .limit(pageSize)
-      .offset((page - 1) * pageSize),
-    getDb().select({ value: count() }).from(returnRequests).where(filter),
+  const where = status ? { status } : {};
+  const [rows, total] = await Promise.all([
+    getDb().returnRequest.findMany({
+      where,
+      include: { order: { select: { customer: { select: { name: true } } } } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: pageSize,
+      skip: (page - 1) * pageSize,
+    }),
+    getDb().returnRequest.count({ where }),
   ]);
-  return { items, total: total?.value ?? 0 };
+  const items = rows.map((r) => ({
+    id: r.id,
+    orderId: r.orderId,
+    status: r.status as ReturnStatus,
+    isSpecialCase: r.isSpecialCase,
+    outcome: r.outcome as Outcome,
+    createdAt: r.createdAt,
+    customerName: r.order.customer.name,
+  }));
+  return { items, total };
 }
 
 /** Has support or the administrator approved a special case for this order? (rule R3) */
 export async function hasApprovedSpecial(orderId: number, db: Executor = getDb()) {
-  const [row] = await db
-    .select({ id: specialDecisions.id })
-    .from(specialDecisions)
-    .innerJoin(returnRequests, eq(returnRequests.id, specialDecisions.returnId))
-    .where(and(eq(returnRequests.orderId, orderId), eq(specialDecisions.decision, "approved")))
-    .limit(1);
-  return row !== undefined;
+  const row = await db.specialDecision.findFirst({
+    where: { decision: "approved", request: { orderId } },
+    select: { id: true },
+  });
+  return row !== null;
 }
 
 export async function reasonCounts(from: Date, to: Date) {
-  return getDb()
-    .select({ category: returnRequests.reasonCategory, total: count() })
-    .from(returnRequests)
-    .where(and(gte(returnRequests.createdAt, from), lt(returnRequests.createdAt, to)))
-    .groupBy(returnRequests.reasonCategory)
-    .orderBy(desc(count()), asc(returnRequests.reasonCategory));
+  const rows = await getDb().returnRequest.groupBy({
+    by: ["reasonCategory"],
+    where: { createdAt: { gte: from, lt: to } },
+    _count: { _all: true },
+    orderBy: [{ _count: { reasonCategory: "desc" } }, { reasonCategory: "asc" }],
+  });
+  return rows.map((r) => ({ category: r.reasonCategory as ReasonCategory, total: r._count._all }));
 }

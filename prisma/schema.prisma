@@ -1,0 +1,154 @@
+// Prisma's typed description of the tables, read from the database with
+// `prisma db pull` and then tidied. The source of truth is db/migrations/*.sql:
+// never run `prisma migrate` or `prisma db push` here, because this file cannot
+// express the CHECK constraints.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id               Int               @id @default(autoincrement())
+  name             String
+  email            String            @unique
+  role             String
+  passwordHash     String            @map("password_hash")
+  notes            Note[]
+  orders           Order[]
+  sessions         Session[]
+  specialDecisions SpecialDecision[]
+  statusHistory    StatusHistory[]
+
+  @@map("users")
+}
+
+model Order {
+  id             Int             @id @default(autoincrement())
+  customerId     Int             @map("customer_id")
+  orderDate      DateTime        @map("order_date") @db.Date
+  lookupCodeHash String          @map("lookup_code_hash")
+  customer       User            @relation(fields: [customerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  lines          OrderLine[]
+  returnRequests ReturnRequest[]
+  sessions       Session[]
+
+  @@index([customerId], map: "orders_customer_idx")
+  @@map("orders")
+}
+
+model OrderLine {
+  id          Int          @id @default(autoincrement())
+  orderId     Int          @map("order_id")
+  product     String
+  quantity    Int
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  returnLines ReturnLine[]
+
+  @@unique([id, orderId])
+  @@index([orderId], map: "order_lines_order_idx")
+  @@map("order_lines")
+}
+
+model ReturnRequest {
+  id                  Int               @id @default(autoincrement())
+  orderId             Int               @map("order_id")
+  reason              String
+  status              String            @default("Requested")
+  outcome             String            @default("refund")
+  isSpecialCase       Boolean           @default(false) @map("is_special_case")
+  customerExplanation String?           @map("customer_explanation")
+  createdAt           DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  reasonCategory      String            @default("other") @map("reason_category")
+  rejectedAt          DateTime?         @map("rejected_at") @db.Timestamptz(6)
+  order               Order             @relation(fields: [orderId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  lines               ReturnLine[]
+  notes               Note[]
+  specialDecisions    SpecialDecision[]
+  statusHistory       StatusHistory[]
+
+  @@unique([id, orderId])
+  @@index([createdAt(sort: Desc), id(sort: Desc)], map: "return_requests_created_idx")
+  @@index([orderId], map: "return_requests_order_idx")
+  @@index([status], map: "return_requests_status_idx")
+  @@map("return_requests")
+}
+
+// Both relations share order_id (rule R1): a line cannot point into another order.
+model ReturnLine {
+  id          Int           @id @default(autoincrement())
+  returnId    Int           @map("return_id")
+  orderId     Int           @map("order_id")
+  orderLineId Int           @map("order_line_id")
+  quantity    Int
+  inspection  String?
+  orderLine   OrderLine     @relation(fields: [orderLineId, orderId], references: [id, orderId], onDelete: NoAction, onUpdate: NoAction)
+  request     ReturnRequest @relation(fields: [returnId, orderId], references: [id, orderId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([returnId, orderLineId])
+  @@index([orderLineId], map: "return_lines_order_line_idx")
+  @@map("return_lines")
+}
+
+model Note {
+  id        Int           @id @default(autoincrement())
+  returnId  Int           @map("return_id")
+  authorId  Int           @map("author_id")
+  text      String
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  author    User          @relation(fields: [authorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  request   ReturnRequest @relation(fields: [returnId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([returnId], map: "notes_return_idx")
+  @@map("notes")
+}
+
+model StatusHistory {
+  id         Int           @id @default(autoincrement())
+  returnId   Int           @map("return_id")
+  fromStatus String?       @map("from_status")
+  toStatus   String        @map("to_status")
+  changedBy  Int           @map("changed_by")
+  changedAt  DateTime      @default(now()) @map("changed_at") @db.Timestamptz(6)
+  user       User          @relation(fields: [changedBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  request    ReturnRequest @relation(fields: [returnId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([returnId], map: "status_history_return_idx")
+  @@map("status_history")
+}
+
+model SpecialDecision {
+  id        Int           @id @default(autoincrement())
+  returnId  Int           @map("return_id")
+  decision  String
+  reason    String
+  decidedBy Int           @map("decided_by")
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  user      User          @relation(fields: [decidedBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  request   ReturnRequest @relation(fields: [returnId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([returnId], map: "special_decisions_return_idx")
+  @@map("special_decisions")
+}
+
+model Setting {
+  key   String @id
+  value String
+
+  @@map("settings")
+}
+
+model Session {
+  tokenHash String   @id @map("token_hash")
+  userId    Int?     @map("user_id")
+  orderId   Int?     @map("order_id")
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  order     Order?   @relation(fields: [orderId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user      User?    @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("sessions")
+}

@@ -5,7 +5,7 @@ A customer wants to send back items. The shop must never accept more than was or
 apply a return window the customer cannot fake, and must show where each request is.
 
 ## Architecture
-UI → Server Action or route handler → Zod → service → repository → Drizzle → PostgreSQL.
+UI → Server Action or route handler → Zod → service → repository → Prisma → PostgreSQL.
 
 **One path, start to finish (start a return):** `ReturnForm` posts FormData to
 `startReturn`; Zod checks the shape; `createReturn` opens a transaction, locks the order

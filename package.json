@@ -13,10 +13,11 @@
     "db:up": "docker compose up -d --wait",
     "db:migrate": "node scripts/db.mjs migrate",
     "db:seed": "node scripts/db.mjs seed",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "postinstall": "prisma generate"
   },
   "dependencies": {
-    "drizzle-orm": "^0.45.4",
+    "@prisma/client": "^6.19.3",
     "next": "^16.5.1",
     "pg": "^8.23.1",
     "react": "^19.3.1",
@@ -32,6 +33,7 @@
     "@types/react-dom": "^19.3.0",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.1",
+    "prisma": "^6.19.3",
     "typescript": "5.9",
     "vitest": "^5.1.2"
   }
