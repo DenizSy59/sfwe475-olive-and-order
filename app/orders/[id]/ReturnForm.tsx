@@ -4,15 +4,32 @@ import { startTransition, useActionState, useState } from "react";
 import { OUTCOMES, REASON_CATEGORIES, REASON_LABELS } from "@/lib/domain/types";
 import { FieldError, fieldProps, FormMessage } from "../../_components/FormMessage";
 import { emptyState } from "../../_lib/form-state";
-import { startReturn } from "./actions";
+import { saveReturn, startReturn } from "./actions";
 
 type Line = { id: number; product: string; quantity: number; remaining: number };
 
-export default function ReturnForm({ orderId, lines, canReturn }: { orderId: number; lines: Line[]; canReturn: boolean }) {
-  const [state, formAction, pending] = useActionState(startReturn.bind(null, orderId), emptyState);
+type Props = {
+  orderId: number;
+  lines: Line[];
+  canReturn: boolean;
+  /** Given when a waiting request is being edited. */
+  edit?: { id: number; special: boolean; fields: Record<string, string> };
+};
+
+export default function ReturnForm({ orderId, lines, canReturn, edit }: Props) {
+  const action = edit ? saveReturn.bind(null, edit.id) : startReturn.bind(null, orderId);
+  const [state, formAction, pending] = useActionState(action, emptyState);
   // Controlled inputs: what the customer typed stays put when the server refuses the request.
-  const [fields, setFields] = useState<Record<string, string>>({ outcome: "refund", reasonCategory: "" });
-  const [special, setSpecial] = useState(false);
+  const [fields, setFields] = useState<Record<string, string>>(edit?.fields ?? { outcome: "refund", reasonCategory: "" });
+  const [special, setSpecial] = useState(edit?.special ?? false);
+  // A quantity above what is left drops to the limit as soon as it is typed.
+  // The server checks the same rule again when the request is sent.
+  const [capped, setCapped] = useState<Line | null>(null);
+  const setQuantity = (line: Line, typed: string) => {
+    const over = Number(typed) > line.remaining;
+    setCapped(over ? line : null);
+    setFields((current) => ({ ...current, [`qty-${line.id}`]: over ? String(line.remaining) : typed }));
+  };
   const bind = (name: string) => ({
     id: name,
     name,
@@ -51,13 +68,18 @@ export default function ReturnForm({ orderId, lines, canReturn }: { orderId: num
                   </label>
                 </td>
                 <td style={{ width: 120 }}>
-                  <input {...bind(`qty-${line.id}`)} {...fieldProps(state, "lines")} className="form-control qty" type="number" min={0} placeholder="0" disabled={line.remaining === 0} />
+                  <input {...bind(`qty-${line.id}`)} {...fieldProps(state, "lines")} className="form-control qty" type="number" min={0} max={line.remaining} onChange={(e) => setQuantity(line, e.target.value)} placeholder="0" disabled={line.remaining === 0} />
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </fieldset>
+      {capped && (
+        <p className="help-block" role="status">
+          You can return at most {capped.remaining} of &quot;{capped.product}&quot;.
+        </p>
+      )}
       <FieldError state={state} name="lines" />
 
       <label htmlFor="reasonCategory">Reason</label>
@@ -84,12 +106,15 @@ export default function ReturnForm({ orderId, lines, canReturn }: { orderId: num
         ))}
       </select>
 
-      <div className="checkbox">
-        <label>
-          <input type="checkbox" name="special" checked={special} onChange={(e) => setSpecial(e.target.checked)} />
-          Ask for a special review (something unusual happened)
-        </label>
-      </div>
+      {!edit && (
+        <div className="checkbox">
+          <label>
+            <input type="checkbox" name="special" checked={special} onChange={(e) => setSpecial(e.target.checked)} />
+            Ask for a special review (something unusual happened)
+          </label>
+        </div>
+      )}
+      {edit?.special && <input type="hidden" name="special" value="on" />}
       {special && (
         <>
           <label htmlFor="explanation">What happened?</label>
@@ -99,7 +124,7 @@ export default function ReturnForm({ orderId, lines, canReturn }: { orderId: num
       )}
 
       <button type="submit" className="btn btn-primary" disabled={pending}>
-        {pending ? "Sending…" : special ? "Ask for special review" : canReturn ? "Start return" : "Try to start a return"}
+        {pending ? "Sending…" : edit ? "Save changes" : special ? "Ask for special review" : canReturn ? "Start return" : "Try to start a return"}
       </button>
     </form>
   );

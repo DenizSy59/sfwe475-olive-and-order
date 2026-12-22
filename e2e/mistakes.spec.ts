@@ -36,7 +36,7 @@ test("double click, a stale second tab and signing out half way", async ({ page 
   // the second tab still shows the old quantities
   await fill(second, "Olive wood spoon", "3");
   await second.getByRole("button", { name: "Start return" }).click();
-  await expect(second.locator("#lines-error")).toContainText("already in a return request");
+  await expect(second.locator(".error-box")).toContainText("is still waiting");
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: "Open my order" })).toBeVisible();

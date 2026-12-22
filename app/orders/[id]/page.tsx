@@ -56,7 +56,12 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
       <Panel title="Start a return">
         <div className="box-body">
-          {anythingLeft ? (
+          {order.waiting ? (
+            <p>
+              Return {order.waiting.id} is waiting for a decision, so you cannot start another one yet.{" "}
+              {order.waiting.status === "Requested" && <Link href={`/returns/${order.waiting.id}/edit`}>Edit return {order.waiting.id}</Link>}
+            </p>
+          ) : anythingLeft ? (
             <ReturnForm orderId={order.id} lines={order.lines} canReturn={order.canReturn} />
           ) : (
             <p>Every item of this order is already in a return request.</p>

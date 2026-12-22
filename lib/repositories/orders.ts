@@ -31,10 +31,11 @@ export async function linesByOrder(orderId: number, db: Executor = getDb()) {
  * "Already returned" per order line, added up from return_lines (never stored).
  * Rejected requests do not count, also after they were closed: rejected_at stays set.
  */
-export async function returnedQuantities(orderId: number, db: Executor = getDb()): Promise<Map<number, number>> {
+export async function returnedQuantities(orderId: number, db: Executor = getDb(), exceptReturnId?: number): Promise<Map<number, number>> {
   const rows = await db.returnLine.groupBy({
     by: ["orderLineId"],
-    where: { orderId, request: { rejectedAt: null } },
+    // while a request is edited, its own items must not count against it
+    where: { orderId, request: { rejectedAt: null }, returnId: { not: exceptReturnId } },
     _sum: { quantity: true },
   });
   return new Map(rows.map((r) => [r.orderLineId, r._sum.quantity ?? 0]));

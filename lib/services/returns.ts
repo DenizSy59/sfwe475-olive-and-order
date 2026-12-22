@@ -4,7 +4,7 @@ import { AppError } from "../errors";
 import { isInsideWindow, todayIso, windowMessage } from "../domain/eligibility";
 import { checkTransition } from "../domain/status";
 import { REASON_LABELS, STATUSES, type Viewer } from "../domain/types";
-import { inTransaction } from "../repositories/db";
+import { type Executor, inTransaction } from "../repositories/db";
 import * as ordersRepo from "../repositories/orders";
 import * as records from "../repositories/records";
 import * as returnsRepo from "../repositories/returns";
@@ -25,24 +25,13 @@ export async function createReturn(viewer: Viewer | null, raw: unknown) {
     if (!order) throw new AppError(404, "That order does not exist.");
     const customerId = requireOrderOwner(viewer, order);
 
-    const orderLines = await ordersRepo.linesByOrder(order.id, tx);
-    const returned = await ordersRepo.returnedQuantities(order.id, tx);
-    const seen = new Set<number>();
-    for (const line of input.lines) {
-      const orderLine = orderLines.find((l) => l.id === line.orderLineId);
-      if (!orderLine || seen.has(line.orderLineId)) {
-        throw new AppError(400, "An item is not part of this order, or is listed twice.");
-      }
-      seen.add(line.orderLineId);
-      const remaining = orderLine.quantity - (returned.get(orderLine.id) ?? 0);
-      if (line.quantity > remaining) {
-        const message =
-          remaining > 0
-            ? `You can return at most ${remaining} of "${orderLine.product}".`
-            : `All of "${orderLine.product}" is already in a return request.`;
-        throw new AppError(400, message, { lines: [message] });
-      }
+    // One request at a time: a second one would only confuse the staff queue.
+    const waiting = await returnsRepo.findWaiting(order.id, tx);
+    if (waiting) {
+      const next = waiting.status === "Requested" ? "Edit that request instead." : "Wait for the decision first.";
+      throw new AppError(409, `Return ${waiting.id} of this order is still waiting. ${next}`);
     }
+    await checkQuantities(order.id, input.lines, tx);
 
     if (!input.special) {
       const windowDays = await getWindowDays(tx);
@@ -70,14 +59,115 @@ export async function createReturn(viewer: Viewer | null, raw: unknown) {
   });
 }
 
+async function checkQuantities(
+  orderId: number,
+  lines: { orderLineId: number; quantity: number }[],
+  tx: Executor,
+  exceptReturnId?: number,
+) {
+  const orderLines = await ordersRepo.linesByOrder(orderId, tx);
+  const returned = await ordersRepo.returnedQuantities(orderId, tx, exceptReturnId);
+  const seen = new Set<number>();
+  for (const line of lines) {
+    const orderLine = orderLines.find((l) => l.id === line.orderLineId);
+    if (!orderLine || seen.has(line.orderLineId)) {
+      throw new AppError(400, "An item is not part of this order, or is listed twice.");
+    }
+    seen.add(line.orderLineId);
+    const remaining = orderLine.quantity - (returned.get(orderLine.id) ?? 0);
+    if (line.quantity > remaining) {
+      const message =
+        remaining > 0
+          ? `You can return at most ${remaining} of "${orderLine.product}".`
+          : `All of "${orderLine.product}" is already in a return request.`;
+      throw new AppError(400, message, { lines: [message] });
+    }
+  }
+}
+
+/** The customer corrects a request that nobody has acted on yet. */
+export async function updateReturn(viewer: Viewer | null, rawId: unknown, raw: Record<string, unknown>) {
+  requireViewer(viewer);
+  const id = parseReturnId(rawId);
+  const found = await returnsRepo.findById(id);
+  if (!found) throw new AppError(404, "That return request does not exist.");
+  const { orderId, isSpecialCase } = found.request;
+  const customerId = requireOrderOwner(viewer, { id: orderId, customerId: found.customerId });
+  // the order and the special-review flag come from the database, not from the form
+  const input = parseInput(CreateReturnSchema, { ...raw, orderId, special: isSpecialCase });
+
+  await inTransaction(async (tx) => {
+    await ordersRepo.lockById(orderId, tx);
+    const request = await returnsRepo.lockById(id, tx); // staff cannot decide while this runs
+    if (request?.status !== "Requested") throw new AppError(409, notEditable(request?.status));
+    await checkQuantities(orderId, input.lines, tx, id);
+    await returnsRepo.update(
+      id,
+      orderId,
+      {
+        reason: input.reason,
+        reasonCategory: input.reasonCategory,
+        outcome: input.outcome,
+        customerExplanation: isSpecialCase ? input.explanation : null,
+      },
+      input.lines,
+      tx,
+    );
+    // "Requested" again in the history records the edit
+    await records.addHistory({ returnId: id, fromStatus: "Requested", toStatus: "Requested", changedBy: customerId }, tx);
+  });
+  return { id, orderId };
+}
+
+const notEditable = (status?: string) => `This request can no longer be edited. Its status is ${status}.`;
+
+/** What the edit form starts with. */
+export async function getEditView(viewer: Viewer | null, rawId: unknown) {
+  requireViewer(viewer);
+  const id = parseReturnId(rawId);
+  const found = await returnsRepo.findById(id);
+  if (!found) throw new AppError(404, "That return request does not exist.");
+  const { request } = found;
+  requireOrderOwner(viewer, { id: request.orderId, customerId: found.customerId });
+  if (request.status !== "Requested") throw new AppError(409, notEditable(request.status));
+
+  const [orderLines, returned, lines] = await Promise.all([
+    ordersRepo.linesByOrder(request.orderId),
+    ordersRepo.returnedQuantities(request.orderId, undefined, id),
+    returnsRepo.lines(id),
+  ]);
+  return {
+    id,
+    orderId: request.orderId,
+    isSpecialCase: request.isSpecialCase,
+    fields: {
+      outcome: request.outcome,
+      reasonCategory: request.reasonCategory,
+      reason: request.reason,
+      explanation: request.customerExplanation ?? "",
+      ...Object.fromEntries(lines.map((l) => [`qty-${l.orderLineId}`, String(l.quantity)])),
+    } as Record<string, string>,
+    lines: orderLines.map((l) => ({
+      id: l.id,
+      product: l.product,
+      quantity: l.quantity,
+      remaining: l.quantity - (returned.get(l.id) ?? 0),
+    })),
+  };
+}
+
 export async function changeStatus(viewer: Viewer | null, rawId: unknown, raw: unknown) {
   const user = requireRole(viewer, ...STAFF);
   const id = parseReturnId(rawId);
-  const { to, reason } = parseInput(ChangeStatusSchema, raw);
+  const { to, reason, seen } = parseInput(ChangeStatusSchema, raw);
 
   await inTransaction(async (tx) => {
     const request = await returnsRepo.lockById(id, tx);
     if (!request) throw new AppError(404, "That return request does not exist.");
+    // Nobody may decide on an old page: the customer or a colleague may have changed it since.
+    if (seen !== undefined && request.status === "Requested" && (await records.history(id, tx)).length !== seen) {
+      throw new AppError(409, "The customer changed this request. Reload the page and check it again.");
+    }
     const check = checkTransition(request.status, to, user.role, request.isSpecialCase);
     if (!check.ok) throw new AppError(check.status, check.message);
     if (to === "Inspected") throw new AppError(400, "Save an inspection result for each item instead.");
@@ -158,7 +248,7 @@ export async function getCustomerView(viewer: Viewer | null, rawId: unknown) {
     isSpecialCase: request.isSpecialCase,
     createdAt: request.createdAt,
     lines: lines.map((l) => ({ id: l.id, product: l.product, quantity: l.quantity })),
-    history: history.map((h) => ({ id: h.id, status: h.to, at: h.changedAt })),
+    history: history.map((h) => ({ id: h.id, status: h.to, at: h.changedAt, edited: h.from === h.to })),
     decision: final ? { decision: final.decision, reason: final.reason, at: final.createdAt } : null,
   };
 }

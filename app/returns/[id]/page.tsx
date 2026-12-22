@@ -18,7 +18,7 @@ export default async function ReturnStatusPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ new?: string }>;
+  searchParams: Promise<{ new?: string; saved?: string }>;
 }) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const viewer = await getViewer();
@@ -32,9 +32,21 @@ export default async function ReturnStatusPage({
           Your request was saved. Its number is {view.id}.
         </p>
       )}
+      {query.saved && (
+        <p className="alert alert-success notice" role="status">
+          Your changes were saved.
+        </p>
+      )}
       <p>
         Current status: <StatusBadge status={view.status} />
       </p>
+      {view.status === "Requested" && (
+        <p>
+          <Link href={`/returns/${view.id}/edit`} className="btn btn-default">
+            Edit request
+          </Link>
+        </p>
+      )}
       <p>
         <Link href={`/orders/${view.orderId}`}>Back to order {view.orderId}</Link>
       </p>
@@ -73,7 +85,8 @@ export default async function ReturnStatusPage({
         <ol className="list-group list-group-unbordered box-body">
           {view.history.map((step) => (
             <li key={step.id} className="list-group-item">
-              <StatusBadge status={step.status} /> <span className="pull-right text-muted">{formatDateTime(step.at)}</span>
+              <StatusBadge status={step.status} />
+              {step.edited && " changed by you"} <span className="pull-right text-muted">{formatDateTime(step.at)}</span>
             </li>
           ))}
         </ol>
