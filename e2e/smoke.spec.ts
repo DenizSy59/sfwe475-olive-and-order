@@ -215,3 +215,13 @@ test("the API answers with the status codes of the SRS", async ({ browser, reque
   expect(illegal.status()).toBe(409);
   expect(await illegal.json()).toMatchObject({ ok: false, status: 409 });
 });
+
+test("a page number past the end goes to the last page; safety headers are set", async ({ browser, request }) => {
+  const support = await logIn(browser, "support@example.com");
+  await support.goto("/staff?page=99");
+  await expect(support).not.toHaveURL(/page=99/);
+  await expect(support.getByText(/Page (\d+) of \1 /)).toBeVisible();
+  const headers = (await request.get("/")).headers();
+  expect(headers["x-frame-options"]).toBe("DENY");
+  expect(headers["x-powered-by"]).toBeUndefined();
+});

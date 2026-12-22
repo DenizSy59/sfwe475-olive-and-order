@@ -2,6 +2,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import pg from "pg";
 import { closeDb } from "@/lib/db/client";
+import { toFailure } from "@/lib/errors";
 import type { Role, Viewer } from "@/lib/domain/types";
 import { returnedQuantities } from "@/lib/repositories/orders";
 import { listQueue } from "@/lib/repositories/returns";
@@ -80,6 +81,25 @@ describe("creating a return", () => {
   it("checks the lookup code", async () => {
     await expect(openWithLookupCode({ orderId: "1901", lookupCode: "nope" })).rejects.toMatchObject({ status: 401 });
     await expect(openWithLookupCode({ orderId: "1901", lookupCode: "olive-1901" })).resolves.toHaveProperty("token");
+  });
+});
+
+describe("hostile input", () => {
+  it("refuses text the database cannot store", async () => {
+    for (const reason of ["abc\u0000defgh", "abc\ud800defgh"]) {
+      await expect(createReturn(ayse, { ...bowls(1), reason })).rejects.toMatchObject({ status: 400 });
+    }
+  });
+
+  it("stops the sixth guess of a lookup code", async () => {
+    const guess = () => openWithLookupCode({ orderId: "1902", lookupCode: "guess" });
+    for (let i = 0; i < 5; i++) await expect(guess()).rejects.toMatchObject({ status: 401 });
+    await expect(guess()).rejects.toMatchObject({ status: 429 });
+  });
+
+  it("answers 409, not 500, when a database rule is broken", () => {
+    expect(toFailure({ code: "P2002" })).toMatchObject({ status: 409 });
+    expect(toFailure({ code: "P2003" })).toMatchObject({ status: 409 });
   });
 });
 

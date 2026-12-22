@@ -3,12 +3,16 @@ import { z } from "zod";
 import { AppError } from "./errors";
 import { INSPECTIONS, OUTCOMES, REASON_CATEGORIES, STATUSES } from "./domain/types";
 
+// PostgreSQL cannot store a zero byte, and half of a surrogate pair is not valid UTF-8.
+const storable = (value: string) => !value.includes("\u0000") && !/\p{Cs}/u.test(value);
+const UNSTORABLE = "Remove the unusual characters.";
+
 export const IdSchema = z.coerce.number().int().positive().max(2_147_483_647);
 export const PageSchema = z.coerce.number().int().min(1).max(100_000).catch(1);
 
 export const LookupSchema = z.object({
   orderId: z.coerce.number({ error: "Enter your order number." }).int("Enter your order number.").positive("Enter your order number.").max(2_147_483_647, "Enter your order number."),
-  lookupCode: z.string({ error: "Enter your lookup code." }).trim().min(1, "Enter your lookup code.").max(50),
+  lookupCode: z.string({ error: "Enter your lookup code." }).trim().min(1, "Enter your lookup code.").max(50).refine(storable, UNSTORABLE),
 });
 
 export const LoginSchema = z.object({
@@ -21,9 +25,9 @@ export const CreateReturnSchema = z
     orderId: IdSchema,
     outcome: z.enum(OUTCOMES),
     reasonCategory: z.enum(REASON_CATEGORIES, { error: "Choose a reason." }),
-    reason: z.string().trim().min(5, "Write at least 5 characters.").max(500),
+    reason: z.string().trim().min(5, "Write at least 5 characters.").max(500).refine(storable, UNSTORABLE),
     special: z.boolean().default(false),
-    explanation: z.string().trim().max(1000).optional(),
+    explanation: z.string().trim().max(1000).refine(storable, UNSTORABLE).optional(),
     lines: z
       .array(
         z.object({
@@ -31,6 +35,7 @@ export const CreateReturnSchema = z
           quantity: z.number().int("Use whole numbers.").min(0, "Quantity cannot be negative."),
         }),
       )
+      .max(100, "Too many items.")
       .transform((lines) => lines.filter((l) => l.quantity > 0))
       .pipe(z.array(z.object({ orderLineId: z.number(), quantity: z.number() })).min(1, "Choose at least one item.")),
   })
@@ -41,7 +46,7 @@ export const CreateReturnSchema = z
   });
 export const ChangeStatusSchema = z.object({
   to: z.enum(STATUSES),
-  reason: z.string().trim().max(1000).optional(),
+  reason: z.string().trim().max(1000).refine(storable, UNSTORABLE).optional(),
 });
 
 export const InspectionSchema = z.object({
@@ -51,7 +56,7 @@ export const InspectionSchema = z.object({
 });
 
 export const NoteSchema = z.object({
-  text: z.string().trim().min(1, "Write a note first.").max(1000),
+  text: z.string().trim().min(1, "Write a note first.").max(1000).refine(storable, UNSTORABLE),
 });
 
 export const WindowSchema = z.object({
