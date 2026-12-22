@@ -36,7 +36,10 @@ export async function createReturn(viewer: Viewer | null, raw: unknown) {
       seen.add(line.orderLineId);
       const remaining = orderLine.quantity - (returned.get(orderLine.id) ?? 0);
       if (line.quantity > remaining) {
-        const message = `You can return at most ${remaining} of "${orderLine.product}".`;
+        const message =
+          remaining > 0
+            ? `You can return at most ${remaining} of "${orderLine.product}".`
+            : `All of "${orderLine.product}" is already in a return request.`;
         throw new AppError(400, message, { lines: [message] });
       }
     }
