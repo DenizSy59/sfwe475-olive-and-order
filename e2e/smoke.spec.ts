@@ -251,3 +251,18 @@ test("support searches the queue", async ({ browser }) => {
   await expect(support.getByText("Page 1 of 1 (1 requests)")).toBeVisible();
   await expect(support.getByRole("link", { name: "Return 1", exact: true })).toBeVisible();
 });
+
+test("the customer deletes a waiting request", async ({ browser }) => {
+  const page = await openOrder(browser, "1700", "OLIVE-1700");
+  await fillReturn(page, "Tea towel", "1");
+  await page.getByLabel("Ask for a special review").check();
+  await page.getByLabel("What happened?").fill("The parcel arrived very late.");
+  await page.getByRole("button", { name: "Ask for special review" }).click();
+  await expect(page.getByText("Your request was saved")).toBeVisible();
+  const id = savedId(page);
+
+  await page.getByText("Delete request").click();
+  await page.getByRole("button", { name: "Yes, delete it" }).click();
+  await expect(page.getByText(`Return ${id} was deleted.`)).toBeVisible();
+  await expect(page.getByRole("link", { name: `Return ${id}`, exact: true })).toHaveCount(0);
+});

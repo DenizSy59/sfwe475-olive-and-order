@@ -8,7 +8,7 @@ import { returnedQuantities } from "@/lib/repositories/orders";
 import { listQueue } from "@/lib/repositories/returns";
 import { openWithLookupCode } from "@/lib/services/auth";
 import { getOrderForViewer } from "@/lib/services/orders";
-import { addNote, changeStatus, createReturn, getCustomerView, inspect, getStaffView, sendBack, updateReturn } from "@/lib/services/returns";
+import { addNote, changeStatus, createReturn, deleteReturn, getCustomerView, inspect, getStaffView, sendBack, updateReturn } from "@/lib/services/returns";
 import { setWindowDays } from "@/lib/services/settings";
 import { seed } from "../scripts/db.mjs";
 import { testUrl } from "./test-db";
@@ -145,6 +145,20 @@ describe("editing a request", () => {
     await updateReturn(ayse, id, bowls(2));
     await expect(changeStatus(support, id, { to: "Approved", seen: 1 })).rejects.toMatchObject({ status: 409 });
     await changeStatus(support, id, { to: "Approved", seen: 2 });
+  });
+});
+
+describe("deleting a request", () => {
+  it("is only for the owner, only before a decision, and frees the items", async () => {
+    const { id } = await createReturn(ayse, bowls(2));
+    await addNote(support, id, { text: "Called" });
+    await expect(deleteReturn(mehmet, id)).rejects.toMatchObject({ status: 403 });
+    await expect(deleteReturn(support, id)).rejects.toMatchObject({ status: 403 });
+    await deleteReturn(ayse, id);
+    await expect(getCustomerView(ayse, id)).rejects.toMatchObject({ status: 404 });
+    const again = await createReturn(ayse, bowls(2));
+    await changeStatus(support, again.id, { to: "Approved" });
+    await expect(deleteReturn(ayse, again.id)).rejects.toMatchObject({ status: 409 });
   });
 });
 

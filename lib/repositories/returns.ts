@@ -76,6 +76,16 @@ export async function setStatus(id: number, status: ReturnStatus, tx: Executor) 
   await tx.returnRequest.update({ where: { id }, data: { status, rejectedAt } });
 }
 
+/** Removes a request and everything that belongs to it. */
+export async function remove(id: number, tx: Executor) {
+  const where = { returnId: id };
+  await tx.note.deleteMany({ where });
+  await tx.statusHistory.deleteMany({ where });
+  await tx.specialDecision.deleteMany({ where });
+  await tx.returnLine.deleteMany({ where });
+  await tx.returnRequest.delete({ where: { id } });
+}
+
 export async function setShipment(id: number, shipment: { carrier: string; trackingNumber: string }, tx: Executor) {
   await tx.returnRequest.update({ where: { id }, data: { ...shipment, shippedAt: new Date() } });
 }

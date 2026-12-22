@@ -6,6 +6,7 @@ import { getCustomerView } from "@/lib/services/returns";
 import { Page, Panel, Problem, StatusBadge } from "../../_components/ui";
 import { formatDateTime } from "../../_lib/format";
 import { load } from "../../_lib/load";
+import DeleteForm from "./DeleteForm";
 import ShipForm from "./ShipForm";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
@@ -48,6 +49,7 @@ export default async function ReturnStatusPage({
           </Link>
         </p>
       )}
+      {view.status === "Requested" && <DeleteForm id={view.id} />}
       <p>
         <Link href={`/orders/${view.orderId}`}>Back to order {view.orderId}</Link>
       </p>

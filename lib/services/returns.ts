@@ -226,6 +226,26 @@ export async function inspect(viewer: Viewer | null, rawId: unknown, raw: unknow
   });
 }
 
+/** The customer changed their mind. Possible only while nobody has decided. */
+export async function deleteReturn(viewer: Viewer | null, rawId: unknown) {
+  requireViewer(viewer);
+  const id = parseReturnId(rawId);
+  const found = await returnsRepo.findById(id);
+  if (!found) throw new AppError(404, "That return request does not exist.");
+  const { orderId } = found.request;
+  requireOrderOwner(viewer, { id: orderId, customerId: found.customerId });
+
+  await inTransaction(async (tx) => {
+    await ordersRepo.lockById(orderId, tx);
+    const request = await returnsRepo.lockById(id, tx); // staff cannot decide while this runs
+    if (request?.status !== "Requested") {
+      throw new AppError(409, `This request can no longer be deleted. Its status is ${request?.status}.`);
+    }
+    await returnsRepo.remove(id, tx);
+  });
+  return { orderId };
+}
+
 /** The customer says the parcel is on its way. The status changes when the warehouse receives it. */
 export async function sendBack(viewer: Viewer | null, rawId: unknown, raw: unknown) {
   requireViewer(viewer);
