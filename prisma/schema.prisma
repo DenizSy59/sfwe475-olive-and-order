@@ -65,6 +65,9 @@ model ReturnRequest {
   createdAt           DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   reasonCategory      String            @default("other") @map("reason_category")
   rejectedAt          DateTime?         @map("rejected_at") @db.Timestamptz(6)
+  carrier             String?
+  trackingNumber      String?           @map("tracking_number")
+  shippedAt           DateTime?         @map("shipped_at") @db.Timestamptz(6)
   order               Order             @relation(fields: [orderId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   lines               ReturnLine[]
   notes               Note[]

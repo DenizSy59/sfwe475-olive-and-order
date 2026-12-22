@@ -41,3 +41,6 @@ export type User = { id: number; name: string; email: string; role: Role };
 
 /** Who is asking: a logged-in user, or someone who opened one order with its lookup code. */
 export type Viewer = { kind: "user"; user: User } | { kind: "guest"; orderId: number; customerId: number };
+
+/** Ways a customer can send a parcel back. No real company is connected. */
+export const CARRIERS = ["Cargo company", "Post office", "Courier pickup"] as const;

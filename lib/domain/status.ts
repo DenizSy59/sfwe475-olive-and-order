@@ -10,6 +10,8 @@ export const TRANSITIONS: readonly Transition[] = [
   { from: "Escalated", to: "Approved", role: "admin" },
   { from: "Escalated", to: "Rejected", role: "admin" },
   { from: "Approved", to: "Received", role: "warehouse" },
+  // the administrator undoes an approval given by mistake, before the items arrive
+  { from: "Approved", to: "Requested", role: "admin" },
   { from: "Received", to: "Inspected", role: "warehouse" },
   { from: "Inspected", to: "Closed", role: "support" },
   { from: "Rejected", to: "Closed", role: "support" },

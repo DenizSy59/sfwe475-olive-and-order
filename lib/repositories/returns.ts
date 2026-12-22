@@ -76,6 +76,10 @@ export async function setStatus(id: number, status: ReturnStatus, tx: Executor) 
   await tx.returnRequest.update({ where: { id }, data: { status, rejectedAt } });
 }
 
+export async function setShipment(id: number, shipment: { carrier: string; trackingNumber: string }, tx: Executor) {
+  await tx.returnRequest.update({ where: { id }, data: { ...shipment, shippedAt: new Date() } });
+}
+
 export async function lines(returnId: number, db: Executor = getDb()) {
   const rows = await db.returnLine.findMany({
     where: { returnId },

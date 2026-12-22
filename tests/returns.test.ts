@@ -8,7 +8,7 @@ import { returnedQuantities } from "@/lib/repositories/orders";
 import { listQueue } from "@/lib/repositories/returns";
 import { openWithLookupCode } from "@/lib/services/auth";
 import { getOrderForViewer } from "@/lib/services/orders";
-import { addNote, changeStatus, createReturn, getCustomerView, inspect, getStaffView, updateReturn } from "@/lib/services/returns";
+import { addNote, changeStatus, createReturn, getCustomerView, inspect, getStaffView, sendBack, updateReturn } from "@/lib/services/returns";
 import { setWindowDays } from "@/lib/services/settings";
 import { seed } from "../scripts/db.mjs";
 import { testUrl } from "./test-db";
@@ -145,6 +145,43 @@ describe("editing a request", () => {
     await updateReturn(ayse, id, bowls(2));
     await expect(changeStatus(support, id, { to: "Approved", seen: 1 })).rejects.toMatchObject({ status: 409 });
     await changeStatus(support, id, { to: "Approved", seen: 2 });
+  });
+});
+
+describe("sending items back", () => {
+  const parcel = { carrier: "Cargo company", trackingNumber: "TR-12345" };
+
+  it("is for the owner of an approved return, with a usable tracking number", async () => {
+    const { id } = await createReturn(ayse, bowls(1));
+    await expect(sendBack(ayse, id, parcel)).rejects.toMatchObject({ status: 409 });
+    await changeStatus(support, id, { to: "Approved" });
+    await expect(sendBack(mehmet, id, parcel)).rejects.toMatchObject({ status: 403 });
+    await expect(sendBack(ayse, id, { ...parcel, trackingNumber: "<b>" })).rejects.toMatchObject({ status: 400 });
+    await sendBack(ayse, id, parcel);
+    expect((await getCustomerView(ayse, id)).shipment).toMatchObject(parcel);
+    expect(await getStaffView(warehouse, id)).toMatchObject(parcel);
+  });
+});
+
+describe("undoing a mistaken approval", () => {
+  it("is only for the admin, needs a reason and goes back to Requested", async () => {
+    const { id } = await createReturn(ayse, bowls(1));
+    await changeStatus(support, id, { to: "Approved" });
+    await expect(changeStatus(support, id, { to: "Requested", reason: "Mistake" })).rejects.toMatchObject({ status: 403 });
+    await expect(changeStatus(admin, id, { to: "Requested" })).rejects.toMatchObject({ status: 400 });
+    await changeStatus(admin, id, { to: "Requested", reason: "SECRET wrong button" });
+    expect((await getStaffView(admin, id)).status).toBe("Requested");
+    expect(JSON.stringify(await getCustomerView(ayse, id))).not.toContain("SECRET");
+  });
+
+  it("is refused once the items have arrived, or while another request waits", async () => {
+    const { id } = await createReturn(ayse, bowls(1));
+    await changeStatus(support, id, { to: "Approved" });
+    const next = await createReturn(ayse, bowls(1));
+    await expect(changeStatus(admin, id, { to: "Requested", reason: "Mistake" })).rejects.toMatchObject({ status: 409 });
+    await changeStatus(support, next.id, { to: "Rejected" });
+    await changeStatus(warehouse, id, { to: "Received" });
+    await expect(changeStatus(admin, id, { to: "Requested", reason: "Mistake" })).rejects.toMatchObject({ status: 409 });
   });
 });
 

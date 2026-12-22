@@ -50,8 +50,8 @@ export async function decisions(returnId: number) {
   }));
 }
 
-export async function addNote(row: { returnId: number; authorId: number; text: string }) {
-  await getDb().note.create({ data: row });
+export async function addNote(row: { returnId: number; authorId: number; text: string }, db: Executor = getDb()) {
+  await db.note.create({ data: row });
 }
 
 export async function notesFor(returnId: number) {
