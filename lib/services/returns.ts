@@ -8,7 +8,7 @@ import { type Executor, inTransaction } from "../repositories/db";
 import * as ordersRepo from "../repositories/orders";
 import * as records from "../repositories/records";
 import * as returnsRepo from "../repositories/returns";
-import { ChangeStatusSchema, CreateReturnSchema, IdSchema, InspectionSchema, NoteSchema, PageSchema, parseInput } from "../schemas";
+import { ChangeStatusSchema, CreateReturnSchema, IdSchema, InspectionSchema, NoteSchema, PageSchema, parseInput, SearchSchema } from "../schemas";
 import { requireOrderOwner, requireRole, requireViewer } from "./access";
 import { getWindowDays } from "./settings";
 
@@ -278,12 +278,13 @@ export async function getStaffView(viewer: Viewer | null, rawId: unknown) {
   };
 }
 
-export async function listQueue(viewer: Viewer | null, query: { page?: unknown; status?: unknown }) {
+export async function listQueue(viewer: Viewer | null, query: { page?: unknown; status?: unknown; q?: unknown }) {
   requireRole(viewer, ...STAFF);
   const status = z.enum(STATUSES).safeParse(query.status).data; // unknown text means "all"
   const page = PageSchema.parse(query.page ?? 1);
-  const { items, total } = await returnsRepo.listQueue({ page, pageSize: QUEUE_PAGE_SIZE, status });
-  return { items, total, page, status, pageCount: Math.max(1, Math.ceil(total / QUEUE_PAGE_SIZE)) };
+  const search = SearchSchema.parse(query.q ?? "");
+  const { items, total } = await returnsRepo.listQueue({ page, pageSize: QUEUE_PAGE_SIZE, status, search });
+  return { items, total, page, status, search, pageCount: Math.max(1, Math.ceil(total / QUEUE_PAGE_SIZE)) };
 }
 
 export async function reasonReport(viewer: Viewer | null, now = new Date()) {

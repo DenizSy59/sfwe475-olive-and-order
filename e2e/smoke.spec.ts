@@ -229,3 +229,11 @@ test("a page number past the end goes to the last page; safety headers are set",
   expect(headers["x-frame-options"]).toBe("DENY");
   expect(headers["x-powered-by"]).toBeUndefined();
 });
+
+test("support searches the queue", async ({ browser }) => {
+  const support = await logIn(browser, "support@example.com");
+  await support.getByRole("searchbox").fill("1801");
+  await support.getByRole("button", { name: "Search" }).click();
+  await expect(support.getByText("Page 1 of 1 (1 requests)")).toBeVisible();
+  await expect(support.getByRole("link", { name: "Return 1", exact: true })).toBeVisible();
+});
