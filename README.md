@@ -27,6 +27,9 @@ docker compose exec db psql -U postgres -d olive -f /db/queries.sql
 ```
 
 Schema changes go in a new numbered file in `db/migrations/`; old files are never edited.
+After a change, update `prisma/schema.prisma` to match and run `npx prisma generate`
+(`npm ci` runs it for you). Do not use `prisma migrate` or `prisma db push`: the Prisma
+file cannot express the CHECK constraints.
 
 Start from nothing (deletes this project's database): `docker compose down -v`, then the steps above.
 
@@ -53,7 +56,7 @@ UI (Server + Client Components)
   → Zod validation (lib/schemas.ts)
   → services: roles, ownership, business rules (lib/services)
   → repositories (lib/repositories)  ← the only code that uses the database client
-  → Drizzle ORM → PostgreSQL
+  → Prisma ORM → PostgreSQL
 ```
 
 - Status changes: `lib/domain/status.ts` (the only list of allowed changes)

@@ -1,22 +1,18 @@
 import "server-only";
-import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
-import { Pool } from "pg";
+import { PrismaClient } from "@prisma/client";
 
 // Kept on globalThis so hot reloading in development does not open a new pool each time.
-const globalForDb = globalThis as unknown as { pool?: Pool; db?: NodePgDatabase };
+const globalForDb = globalThis as unknown as { prisma?: PrismaClient };
 
-export function getDb(): NodePgDatabase {
-  if (!globalForDb.db) {
-    const url = process.env.DATABASE_URL;
-    if (!url) throw new Error("DATABASE_URL is not set. Copy .env.example to .env");
-    globalForDb.pool = new Pool({ connectionString: url });
-    globalForDb.db = drizzle(globalForDb.pool);
+export function getDb(): PrismaClient {
+  if (!globalForDb.prisma) {
+    if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not set. Copy .env.example to .env");
+    globalForDb.prisma = new PrismaClient();
   }
-  return globalForDb.db;
+  return globalForDb.prisma;
 }
 
 export async function closeDb() {
-  await globalForDb.pool?.end();
-  globalForDb.pool = undefined;
-  globalForDb.db = undefined;
+  await globalForDb.prisma?.$disconnect();
+  globalForDb.prisma = undefined;
 }
