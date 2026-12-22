@@ -41,6 +41,15 @@ describe("repositories", () => {
     expect(second.items.map((i) => i.id)).not.toContain(first.items[0]?.id);
   });
 
+  it("searches the queue by order number or customer name", async () => {
+    const find = async (search: string) => (await listQueue({ page: 1, pageSize: 20, search })).items;
+    expect((await find("#1801")).map((i) => i.orderId)).toEqual([1801]);
+    const byName = await find("elif");
+    expect(byName.length).toBeGreaterThan(0);
+    expect(byName.every((i) => i.customerName === "Elif Yilmaz")).toBe(true);
+    expect(await find("nobody")).toEqual([]);
+  });
+
   it("adds up returned quantities and skips rejected requests, also after closing", async () => {
     const { id } = await createReturn(ayse, bowls(2));
     expect((await returnedQuantities(1901)).get(3)).toBe(2);
