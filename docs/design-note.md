@@ -40,6 +40,10 @@ Migrations 007 to 009 were added later, as new files, to improve the model.
    server check.
 5. **Notes cannot leak:** the customer view is built field by field. The escalation note is
    left out too; the customer sees only the final decision and its reason.
+6. **One waiting request per order.** While a request is Requested or Escalated, no second one
+   can be started. The customer can edit it while it is Requested. A decision made on a staff
+   page from before an edit is refused. Rejected: several open requests, which staff could
+   confuse with each other.
 
 ## Trade-offs I accepted
 - `return_lines.order_id` repeats what `return_requests` already knows. It exists only so that

@@ -13,8 +13,8 @@ export async function addHistory(
   await tx.statusHistory.create({ data: row });
 }
 
-export async function history(returnId: number) {
-  const rows = await getDb().statusHistory.findMany({
+export async function history(returnId: number, db: Executor = getDb()) {
+  const rows = await db.statusHistory.findMany({
     where: { returnId },
     include: { user: { select: { name: true } } },
     orderBy: { id: "asc" },

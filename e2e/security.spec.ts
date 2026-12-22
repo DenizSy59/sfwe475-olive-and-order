@@ -60,6 +60,8 @@ test("injection strings are stored as plain text and never run", async ({ browse
     await support.goto(`/staff/returns/${data.id}`);
     await expect(support.locator("main")).toContainText(attack);
     await expect(support.locator("main img, main svg, main script")).toHaveCount(0);
+    // only one request may wait per order, so decide this one before the next
+    await support.request.patch(`/api/returns/${data.id}/status`, { data: { to: "Rejected" } });
   }
   expect(dialogs).toBe(0);
   expect(await sql("SELECT count(*)::int AS n FROM orders WHERE id = 1901")).toEqual([{ n: 1 }]);

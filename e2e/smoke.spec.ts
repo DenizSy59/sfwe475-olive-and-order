@@ -73,6 +73,7 @@ test("smoke: clean console, field errors, keyboard only, data survives a refresh
   await fillReturn(page, "Cotton apron", "1");
   await page.getByRole("button", { name: "Start return" }).press("Enter");
   await expect(page.getByText("Your request was saved")).toBeVisible();
+  second = savedId(page); // support rejects this one in a later test
   await page.reload();
   await expect(page.getByText("Current status: Requested")).toBeVisible();
   expect(errors).toEqual([]);
@@ -86,23 +87,26 @@ test("1 a wrong lookup code is refused", async ({ page }) => {
   await expect(page.getByText("The order number or lookup code is wrong.")).toBeVisible();
 });
 
-test("2-3 start a return; too many items are refused", async ({ browser }) => {
+test("2-3 start a return; the quantity cannot pass what was ordered", async ({ browser }) => {
   const page = await openOrder(browser, "1901", "OLIVE-1901");
   await fillReturn(page, "Ceramic bowl", "3");
-  await page.getByRole("button", { name: "Start return" }).click();
-  await expect(page.locator("#lines-error")).toContainText("at most 2");
-  await expect(page.getByLabel("Reason", { exact: true })).toHaveValue("damaged");
+  await expect(page.getByLabel(/Ceramic bowl/)).toHaveValue("2"); // the box stops at what was ordered
+  await expect(page.getByText('You can return at most 2 of "Ceramic bowl".')).toBeVisible();
 
   await page.getByLabel(/Ceramic bowl/).fill("1");
   await page.getByRole("button", { name: "Start return" }).click();
   await expect(page.getByText("Your request was saved")).toBeVisible();
   first = savedId(page);
 
+  // one waiting request per order: there is no second form, only an edit link
   await open(page, "/orders/1901");
-  await fillReturn(page, "Linen napkins", "2");
-  await page.getByRole("button", { name: "Start return" }).click();
-  await expect(page.getByText("Your request was saved")).toBeVisible();
-  second = savedId(page);
+  await expect(page.getByRole("button", { name: "Start return" })).toHaveCount(0);
+  await page.getByRole("link", { name: `Edit return ${first}` }).click();
+  await expect(page.getByLabel(/Ceramic bowl/)).toHaveValue("1");
+  await page.getByLabel("Tell us more").fill("The bowl arrived in two pieces.");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Your changes were saved.")).toBeVisible();
+  await expect(page.getByText("The bowl arrived in two pieces.")).toBeVisible();
 });
 
 test("4 an order outside the window is refused and shows the order date", async ({ browser }) => {

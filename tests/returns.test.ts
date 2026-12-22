@@ -8,7 +8,7 @@ import { returnedQuantities } from "@/lib/repositories/orders";
 import { listQueue } from "@/lib/repositories/returns";
 import { openWithLookupCode } from "@/lib/services/auth";
 import { getOrderForViewer } from "@/lib/services/orders";
-import { addNote, changeStatus, createReturn, getCustomerView, inspect, getStaffView } from "@/lib/services/returns";
+import { addNote, changeStatus, createReturn, getCustomerView, inspect, getStaffView, updateReturn } from "@/lib/services/returns";
 import { setWindowDays } from "@/lib/services/settings";
 import { seed } from "../scripts/db.mjs";
 import { testUrl } from "./test-db";
@@ -53,13 +53,21 @@ describe("repositories", () => {
 
 describe("creating a return", () => {
   it("refuses more than ordered minus already returned", async () => {
-    await createReturn(ayse, bowls(1));
+    const { id } = await createReturn(ayse, bowls(1));
+    await changeStatus(support, id, { to: "Approved" });
     await expect(createReturn(ayse, bowls(2))).rejects.toMatchObject({ status: 400 });
   });
 
   it("lets only one of two simultaneous requests take the last items", async () => {
     const results = await Promise.allSettled([createReturn(ayse, bowls(2)), createReturn(ayse, bowls(2))]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+  });
+
+  it("allows one waiting request per order, and a new one after the decision", async () => {
+    const { id } = await createReturn(ayse, bowls(1));
+    await expect(createReturn(ayse, bowls(1))).rejects.toMatchObject({ status: 409 });
+    await changeStatus(support, id, { to: "Approved" });
+    await expect(createReturn(ayse, bowls(1))).resolves.toHaveProperty("id");
   });
 
   it("refuses a line from another order (R1)", async () => {
@@ -100,6 +108,33 @@ describe("hostile input", () => {
   it("answers 409, not 500, when a database rule is broken", () => {
     expect(toFailure({ code: "P2002" })).toMatchObject({ status: 409 });
     expect(toFailure({ code: "P2003" })).toMatchObject({ status: 409 });
+  });
+});
+
+describe("editing a request", () => {
+  it("replaces the items while the request waits", async () => {
+    const { id } = await createReturn(ayse, bowls(1));
+    await updateReturn(ayse, id, { ...bowls(2), reason: "Both are cracked" });
+    const view = await getStaffView(support, id);
+    expect(view.reason).toBe("Both are cracked");
+    expect(view.lines.map((l) => l.quantity)).toEqual([2]);
+    expect(view.history.map((h) => h.to)).toEqual(["Requested", "Requested"]);
+    await expect(updateReturn(ayse, id, bowls(3))).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("is only for the owner, and only before a decision", async () => {
+    const { id } = await createReturn(ayse, bowls(1));
+    await expect(updateReturn(mehmet, id, bowls(2))).rejects.toMatchObject({ status: 403 });
+    await expect(updateReturn(support, id, bowls(2))).rejects.toMatchObject({ status: 403 });
+    await changeStatus(support, id, { to: "Approved" });
+    await expect(updateReturn(ayse, id, bowls(2))).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("refuses a decision made on a page from before the edit", async () => {
+    const { id } = await createReturn(ayse, bowls(1));
+    await updateReturn(ayse, id, bowls(2));
+    await expect(changeStatus(support, id, { to: "Approved", seen: 1 })).rejects.toMatchObject({ status: 409 });
+    await changeStatus(support, id, { to: "Approved", seen: 2 });
   });
 });
 

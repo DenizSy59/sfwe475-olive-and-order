@@ -16,7 +16,8 @@ export async function changeStatus(id: number, _prev: FormState, formData: FormD
   const reason = String(formData.get("reason") ?? "");
   try {
     const to = formData.get("to");
-    await returns.changeStatus(await getViewer(), id, { to, reason: reason || undefined });
+    const seen = formData.get("seen") ?? undefined;
+    await returns.changeStatus(await getViewer(), id, { to, reason: reason || undefined, seen });
     refresh(id);
     return { ok: true, message: `Status is now ${String(to)}.` };
   } catch (err) {

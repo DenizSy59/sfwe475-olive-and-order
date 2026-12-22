@@ -65,7 +65,7 @@ export default async function StaffReturnPage({ params }: { params: Promise<{ id
             <div className="box-body">
               {next.length === 0 && !canInspect && <p>Nothing for your role to do at this status.</p>}
               {/* kept mounted so the success message stays after the buttons change */}
-              <StatusForm id={view.id} next={next} needsReason={view.isSpecialCase && (role === "support" || role === "admin")} />
+              <StatusForm id={view.id} seen={view.history.length} next={next} needsReason={view.isSpecialCase && (role === "support" || role === "admin")} />
               {canInspect && <InspectionForm id={view.id} lines={view.lines} />}
             </div>
           </Panel>
@@ -105,6 +105,7 @@ export default async function StaffReturnPage({ params }: { params: Promise<{ id
               {view.history.map((step) => (
                 <li key={step.id} className="list-group-item">
                   <StatusBadge status={step.to} /> {step.changedBy}
+                  {step.from === step.to && " changed the request"}
                   <div className="text-muted small">{formatDateTime(step.changedAt)}</div>
                 </li>
               ))}

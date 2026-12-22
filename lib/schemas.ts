@@ -47,6 +47,8 @@ export const CreateReturnSchema = z
 export const ChangeStatusSchema = z.object({
   to: z.enum(STATUSES),
   reason: z.string().trim().max(1000).refine(storable, UNSTORABLE).optional(),
+  // how many history steps the staff member's page showed
+  seen: z.coerce.number().int().min(0).optional(),
 });
 
 export const InspectionSchema = z.object({

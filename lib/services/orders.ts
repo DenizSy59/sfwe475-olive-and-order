@@ -41,6 +41,7 @@ export async function getOrderForViewer(viewer: Viewer | null, rawId: unknown) {
       remaining: line.quantity - (returned.get(line.id) ?? 0),
     })),
     returns: returns.map((r) => ({ id: r.id, status: r.status, createdAt: r.createdAt })),
+    waiting: returns.find((r) => returnsRepo.WAITING.includes(r.status)),
     canReturn: insideWindow || specialApproved,
     specialApproved,
     windowMessage: windowMessage(order.orderDate, windowDays),

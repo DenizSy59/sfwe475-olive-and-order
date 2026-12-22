@@ -12,6 +12,9 @@ const toRequest = (row: ReturnRequest) => ({
   reasonCategory: row.reasonCategory as ReasonCategory,
 });
 
+/** Statuses in which nobody has decided yet. */
+export const WAITING: readonly ReturnStatus[] = ["Requested", "Escalated"];
+
 type NewRequest = {
   orderId: number;
   reason: string;
@@ -25,6 +28,25 @@ export async function create(request: NewRequest, lines: { orderLineId: number; 
   const row = await tx.returnRequest.create({ data: request });
   await tx.returnLine.createMany({ data: lines.map((l) => ({ ...l, returnId: row.id, orderId: row.orderId })) });
   return toRequest(row);
+}
+
+/** Replaces what the customer filled in, items included. */
+export async function update(
+  id: number,
+  orderId: number,
+  request: Omit<NewRequest, "orderId" | "isSpecialCase">,
+  lines: { orderLineId: number; quantity: number }[],
+  tx: Executor,
+) {
+  await tx.returnRequest.update({ where: { id }, data: request });
+  await tx.returnLine.deleteMany({ where: { returnId: id } });
+  await tx.returnLine.createMany({ data: lines.map((l) => ({ ...l, returnId: id, orderId })) });
+}
+
+/** The request of this order that still waits for a decision, if there is one. */
+export async function findWaiting(orderId: number, db: Executor = getDb()) {
+  const row = await db.returnRequest.findFirst({ where: { orderId, status: { in: [...WAITING] } }, orderBy: { id: "desc" } });
+  return row ? toRequest(row) : undefined;
 }
 
 export async function findById(id: number, db: Executor = getDb()) {
@@ -62,6 +84,7 @@ export async function lines(returnId: number, db: Executor = getDb()) {
   });
   return rows.map((r) => ({
     id: r.id,
+    orderLineId: r.orderLineId,
     product: r.orderLine.product,
     quantity: r.quantity,
     inspection: r.inspection as Inspection | null,

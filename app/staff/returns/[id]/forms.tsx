@@ -14,11 +14,13 @@ const BUTTON_LABELS: Partial<Record<ReturnStatus, string>> = {
   Closed: "Close request",
 };
 
-export function StatusForm({ id, next, needsReason }: { id: number; next: ReturnStatus[]; needsReason: boolean }) {
+export function StatusForm({ id, seen, next, needsReason }: { id: number; seen: number; next: ReturnStatus[]; needsReason: boolean }) {
   const [state, formAction, pending] = useActionState(changeStatus.bind(null, id), emptyState);
   return (
     <form action={formAction}>
       <FormMessage state={state} />
+      {/* lets the server refuse a decision made on a page from before the customer's edit */}
+      <input type="hidden" name="seen" value={seen} />
       {needsReason && next.length> 0 && (
         <>
           <label htmlFor="reason">Reason or note for this decision</label>
