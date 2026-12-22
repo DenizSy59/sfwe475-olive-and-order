@@ -14,8 +14,15 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: id.success ? `Order ${id.data}` : "Order" };
 }
 
-export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function OrderPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ deleted?: string }>;
+}) {
+  const [{ id }, query] = await Promise.all([params, searchParams]);
+  const deleted = IdSchema.safeParse(query.deleted);
   const viewer = await getViewer();
   const { data: order, problem } = await load(() => getOrderForViewer(viewer, id));
   if (problem) return <Problem problem={problem} />;
@@ -23,6 +30,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
   return (
     <Page title={`Order ${order.id}`} subtitle={`placed ${formatDate(order.orderDate)}`}>
+      {deleted.success && (
+        <p className="alert alert-success notice" role="status">
+          Return {deleted.data} was deleted.
+        </p>
+      )}
       {order.canReturn ? (
         <p className="alert alert-success notice">
           {order.specialApproved
