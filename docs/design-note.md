@@ -53,7 +53,9 @@ cookie is httpOnly and SameSite=Lax; only a hash of the token is stored. Databas
 logged on the server and replaced by a general message.
 
 ## Risks and limits
-- No limit on repeated lookup-code or password attempts. Needed before real use.
+- Login and lookup-code attempts are limited to 5 per minute for each account or order. The
+  count is kept in memory, so it restarts with the server, and someone could make a real user
+  wait a minute on purpose.
 - Lookup codes are stored as SHA-256 hashes, which only protects random codes. The sample ones
   (`OLIVE-<order number>`) are easy to guess; real ones must be random.
 - Rule R3 as written means one approved special case lets the customer return other items of

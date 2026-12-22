@@ -6,12 +6,15 @@ import * as ordersRepo from "../repositories/orders";
 import * as sessionsRepo from "../repositories/sessions";
 import * as usersRepo from "../repositories/users";
 import { LoginSchema, LookupSchema, parseInput } from "../schemas";
+import { clearAttempts, countAttempt } from "./attempts";
 
 const scryptAsync = (password: string, salt: string, length: number) =>
   new Promise<Buffer>((resolve, reject) =>
     scrypt(password, salt, length, (err, key) => (err ? reject(err) : resolve(key))),
   );
 export const SESSION_HOURS = 8;
+// Checked when the email is unknown, so both wrong answers take the same time.
+const NO_USER_HASH = `scrypt$${"0".repeat(32)}$${"0".repeat(128)}`;
 
 export async function verifyPassword(password: string, stored: string) {
   const [, salt, hash] = stored.split("$");
@@ -36,20 +39,25 @@ async function startSession(owner: { userId: number } | { orderId: number }) {
 
 export async function login(input: unknown) {
   const { email, password } = parseInput(LoginSchema, input);
+  countAttempt(`login:${email}`);
   const user = await usersRepo.findByEmail(email);
   // same message for both cases, so nobody can find out which emails exist
-  if (!user || !(await verifyPassword(password, user.passwordHash))) {
+  const matches = await verifyPassword(password, user?.passwordHash ?? NO_USER_HASH);
+  if (!user || !matches) {
     throw new AppError(401, "Wrong email or password.");
   }
+  clearAttempts(`login:${email}`);
   return { token: await startSession({ userId: user.id }), role: user.role };
 }
 
 export async function openWithLookupCode(input: unknown) {
   const { orderId, lookupCode } = parseInput(LookupSchema, input);
+  countAttempt(`code:${orderId}`);
   const order = await ordersRepo.findById(orderId);
   if (!order || !sameText(order.lookupCodeHash, hashLookupCode(lookupCode))) {
     throw new AppError(401, "The order number or lookup code is wrong.");
   }
+  clearAttempts(`code:${orderId}`);
   return { token: await startSession({ orderId: order.id }), orderId: order.id };
 }
 

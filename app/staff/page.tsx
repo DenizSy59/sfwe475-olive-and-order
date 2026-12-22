@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { getViewer } from "@/lib/auth/session";
 import { STATUSES } from "@/lib/domain/types";
 import { listQueue } from "@/lib/services/returns";
@@ -19,6 +20,10 @@ export default async function QueuePage({ searchParams }: { searchParams: Promis
     pathname: "/staff",
     query: { ...(status ? { status } : {}), page },
   });
+  // a page number past the end goes to the last real page
+  if (queue.page > queue.pageCount) {
+    redirect(`/staff?${new URLSearchParams({ ...(queue.status ? { status: queue.status } : {}), page: String(queue.pageCount) })}`);
+  }
 
   return (
     <Page title="Return queue">

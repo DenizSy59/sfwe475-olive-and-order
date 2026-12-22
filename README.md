@@ -79,7 +79,7 @@ JSON in, JSON out, same session cookie and same checks as the pages.
 | `PUT /api/settings` | admin |
 
 Errors: 400 invalid input, 401 not logged in or wrong code, 403 wrong owner or role,
-404 missing, 409 outside the window or illegal status change.
+404 missing, 409 outside the window or illegal status change, 429 too many login or code attempts.
 
 ## Tests
 
