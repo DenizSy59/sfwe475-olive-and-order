@@ -85,8 +85,7 @@ export default async function ReturnStatusPage({
         <ol className="list-group list-group-unbordered box-body">
           {view.history.map((step) => (
             <li key={step.id} className="list-group-item">
-              <StatusBadge status={step.status} />
-              {step.edited && " changed by you"} <span className="pull-right text-muted">{formatDateTime(step.at)}</span>
+              <StatusBadge status={step.status} /> <span className="pull-right text-muted">{formatDateTime(step.at)}</span>
             </li>
           ))}
         </ol>

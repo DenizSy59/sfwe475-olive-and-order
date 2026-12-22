@@ -119,6 +119,7 @@ describe("editing a request", () => {
     expect(view.reason).toBe("Both are cracked");
     expect(view.lines.map((l) => l.quantity)).toEqual([2]);
     expect(view.history.map((h) => h.to)).toEqual(["Requested", "Requested"]);
+    expect((await getCustomerView(ayse, id)).history.map((h) => h.status)).toEqual(["Requested"]);
     await expect(updateReturn(ayse, id, bowls(3))).rejects.toMatchObject({ status: 400 });
   });
 

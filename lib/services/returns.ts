@@ -248,7 +248,8 @@ export async function getCustomerView(viewer: Viewer | null, rawId: unknown) {
     isSpecialCase: request.isSpecialCase,
     createdAt: request.createdAt,
     lines: lines.map((l) => ({ id: l.id, product: l.product, quantity: l.quantity })),
-    history: history.map((h) => ({ id: h.id, status: h.to, at: h.changedAt, edited: h.from === h.to })),
+    // status changes only: an edit is not a new step (staff still see it in their history)
+    history: history.filter((h) => h.from !== h.to).map((h) => ({ id: h.id, status: h.to, at: h.changedAt })),
     decision: final ? { decision: final.decision, reason: final.reason, at: final.createdAt } : null,
   };
 }
