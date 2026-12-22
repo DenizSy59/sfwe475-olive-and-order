@@ -123,7 +123,7 @@ export default function ReturnForm({ orderId, lines, canReturn, edit }: Props) {
         </>
       )}
 
-      <button type="submit" className="btn btn-primary" disabled={pending}>
+      <button type="submit" className="btn btn-primary btn-lg" disabled={pending}>
         {pending ? "Sending…" : edit ? "Save changes" : special ? "Ask for special review" : canReturn ? "Start return" : "Try to start a return"}
       </button>
     </form>
