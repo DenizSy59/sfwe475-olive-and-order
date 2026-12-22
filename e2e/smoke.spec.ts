@@ -115,6 +115,7 @@ test("4 an order outside the window is refused and shows the order date", async 
   await fillReturn(page, "Wool scarf", "1");
   await page.getByRole("button", { name: "Try to start a return" }).click();
   await expect(page.locator(".error-box")).toContainText("The return window is 30 days.");
+  await expect(page.getByLabel("Reason", { exact: true })).toHaveValue("damaged"); // docs/bugs.md: it used to empty
 });
 
 test("11a the customer asks for a special review and support escalates it", async ({ browser }) => {
