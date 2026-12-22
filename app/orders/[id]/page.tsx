@@ -70,7 +70,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           ) : anythingLeft ? (
             // folded once there is a return, so it does not look like a request to type it all again
             <details key={order.returns.length} open={order.returns.length === 0}>
-              <summary className={order.returns.length === 0 ? "sr-only" : "btn btn-default"}>Return other items</summary>
+              <summary className={order.returns.length === 0 ? "sr-only" : "btn btn-primary btn-lg"}>Start a new return</summary>
               <ReturnForm orderId={order.id} lines={order.lines} canReturn={order.canReturn} />
             </details>
           ) : (
